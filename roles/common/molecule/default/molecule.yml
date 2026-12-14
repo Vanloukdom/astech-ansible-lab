@@ -1,0 +1,37 @@
+---
+# Test du rôle "common" avec Molecule dans un conteneur Docker Ubuntu 24.04.
+#   pip install molecule molecule-plugins[docker]
+#   cd roles/common && molecule test
+# Séquence : dependency → create → converge → idempotence → verify → destroy
+dependency:
+  name: galaxy
+driver:
+  name: docker
+platforms:
+  - name: common-noble
+    image: geerlingguy/docker-ubuntu2404-ansible:latest
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    command: ""
+provisioner:
+  name: ansible
+  options:
+    skip-tags: molecule-notest   # tâches impossibles dans un conteneur
+  inventory:
+    group_vars:
+      all:
+        astech_base_dir: /opt/astech
+        astech_http_port: 80
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - dependency
+    - create
+    - converge
+    - idempotence     # 2e passage : AUCUNE tâche ne doit être "changed"
+    - verify
+    - destroy

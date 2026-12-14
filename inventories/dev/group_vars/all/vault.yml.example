@@ -1,0 +1,18 @@
+---
+# MODÈLE du fichier de secrets. Ne pas remplir ce fichier-ci.
+#
+#   cp inventories/dev/group_vars/all/vault.yml.example inventories/dev/group_vars/all/vault.yml
+#   ansible-vault encrypt inventories/dev/group_vars/all/vault.yml --vault-password-file .vault_pass
+#   ansible-vault edit    inventories/dev/group_vars/all/vault.yml --vault-password-file .vault_pass
+#
+# Convention : toute variable secrète commence par vault_ et n'est utilisée
+# qu'à travers une variable "normale" (ex. observability_grafana_admin_password).
+
+vault_grafana_admin_password: "change-moi-avec-un-vrai-mot-de-passe"
+
+# Facultatif : uniquement si app_image_source: pull (image privée sur Docker Hub)
+vault_dockerhub_username: ""
+vault_dockerhub_password: ""
+
+# Facultatif : envoi des alertes par e-mail (Alertmanager)
+vault_alertmanager_smtp_password: ""

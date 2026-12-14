@@ -1,0 +1,67 @@
+---
+- name: Contrôles préalables
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [traefik, preflight]
+
+- name: Créer les dossiers de Traefik
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ traefik_dir }}"
+    - "{{ traefik_dynamic_dir }}"
+  tags: [traefik]
+
+- name: Générer la configuration statique de Traefik
+  ansible.builtin.template:
+    src: traefik.yml.j2
+    dest: "{{ traefik_dir }}/traefik.yml"
+    mode: "0644"
+  notify: Redémarrer Traefik    # la config statique n'est lue qu'au démarrage
+  tags: [traefik]
+
+- name: Déposer les middlewares communs (config dynamique, rechargée à chaud)
+  ansible.builtin.template:
+    src: middlewares.yml.j2
+    dest: "{{ traefik_dynamic_dir }}/00-middlewares.yml"
+    mode: "0644"
+  tags: [traefik]
+
+- name: Lancer le conteneur Traefik
+  community.docker.docker_container:
+    name: "{{ traefik_container_name }}"
+    image: "{{ traefik_image }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    networks: "{{ traefik_networks }}"
+    published_ports:
+      - "{{ traefik_http_port }}:80"
+      - "127.0.0.1:{{ traefik_dashboard_port }}:8080"
+    volumes:
+      - "{{ traefik_dir }}/traefik.yml:/etc/traefik/traefik.yml:ro"
+      # Dossier (et non fichiers) monté : Ansible remplace les fichiers par
+      # renommage atomique ; un fichier monté seul resterait figé sur l'ancienne version.
+      - "{{ traefik_dynamic_dir }}:/etc/traefik/dynamic:ro"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    labels:
+      astech.app: traefik
+      astech.managed-by: ansible
+  tags: [traefik]
+
+- name: Attendre que Traefik réponde sur /ping
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ traefik_dashboard_port }}/ping"
+    status_code: 200
+  register: traefik_ping
+  until: traefik_ping.status == 200
+  retries: 15
+  delay: 2
+  tags: [traefik]

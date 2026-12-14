@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  role_name: app
+  namespace: astech
+  author: Van Sorel LOUKDOM
+  description: Déploie l'application AS-Tech en conteneurs derrière Traefik, avec rolling update et rollback
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble, jammy]
+
+# Pas de dépendance vers traefik : le rôle suppose la plateforme déjà en place
+# (playbooks/platform.yml). Cela permet de redéployer l'appli seule, rapidement.
+dependencies: []

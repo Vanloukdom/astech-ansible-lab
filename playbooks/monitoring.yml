@@ -1,0 +1,21 @@
+---
+# Stack d'observabilité (≈ kube-prometheus-stack + Loki + Tempo + Alloy).
+#   make monitoring          (ou)   ansible-playbook playbooks/monitoring.yml
+
+- name: Observabilité
+  hosts: monitoring
+  become: true
+  roles:
+    - role: observability
+      tags: [observability]
+
+  post_tasks:
+    - name: Accès
+      ansible.builtin.debug:
+        msg:
+          - "Grafana    : http://{{ observability_grafana_hostname }}{{ monitoring_port_suffix }}  (admin / mot de passe Vault)"
+          - "Prometheus : ssh -L 9090:127.0.0.1:9090 {{ ansible_user }}@{{ ansible_host }}  → http://localhost:9090"
+          - "Traefik    : ssh -L 8080:127.0.0.1:8080 {{ ansible_user }}@{{ ansible_host }}  → http://localhost:8080"
+      vars:
+        monitoring_port_suffix: "{{ '' if astech_http_port | int == 80 else ':' ~ astech_http_port }}"
+      tags: [always]

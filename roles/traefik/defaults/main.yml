@@ -1,0 +1,23 @@
+---
+traefik_image: traefik:v3.3
+traefik_container_name: traefik
+traefik_dir: "{{ astech_base_dir }}/traefik"
+traefik_dynamic_dir: "{{ traefik_dir }}/dynamic"
+
+# Port public (entrée HTTP). Voir astech_http_port dans playbooks/group_vars/all/main.yml
+traefik_http_port: "{{ astech_http_port | default(80) }}"
+
+# Tableau de bord : publié uniquement sur 127.0.0.1 → accès par tunnel SSH
+#   ssh -L 8080:127.0.0.1:8080 deploy@93.127.162.226   puis http://localhost:8080
+traefik_dashboard_port: 8080
+
+traefik_log_level: INFO
+traefik_access_log: true
+
+# Traces OpenTelemetry envoyées à Alloy (qui les transmet à Tempo)
+traefik_tracing_enabled: true
+traefik_tracing_endpoint: "alloy:4317"
+
+traefik_networks:
+  - name: "{{ astech_network_web | default('astech-web') }}"
+  - name: "{{ astech_network_monitoring | default('astech-monitoring') }}"

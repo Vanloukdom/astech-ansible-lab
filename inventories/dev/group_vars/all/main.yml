@@ -1,0 +1,24 @@
+---
+# Variables propres à l'environnement DEV (équivalent de values-dev.yaml).
+# Elles s'appliquent à tous les hôtes de CET inventaire.
+
+app_env: dev
+app_hostname: "dev.astech.{{ astech_base_domain }}"
+
+# Autoscaling (équivalent HPA) : Ansible conserve le nombre d'instances en place
+# tant qu'il reste entre min et max → pas de conflit avec un scaling dynamique.
+app_replicas: 2
+app_autoscaling:
+  enabled: true
+  min: 2
+  max: 5
+  cpu_threshold: 0.5        # 50 % de la limite CPU → alerte AstechChargeElevee
+
+# Requests/limits Kubernetes → options Docker
+app_resources:
+  cpus: 0.2                 # limite CPU (200m)
+  memory: 64m               # limite mémoire (OOM au-delà)
+  memory_reservation: 32m   # réservation souple (≈ request)
+
+app_alert_severity: warning
+app_deploy_confirm: false   # dev : déploiement direct (≈ sync automatique Argo CD)

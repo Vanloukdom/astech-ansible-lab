@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: docker
+  namespace: astech
+  author: Van Sorel LOUKDOM
+  description: Installe Docker Engine depuis le dépôt officiel et crée les réseaux du projet
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble, jammy]
+
+dependencies: []

@@ -1,0 +1,9 @@
+---
+# MODÈLE du fichier de secrets PROD (voir inventories/dev/group_vars/all/vault.yml.example).
+# La stack d'observabilité est partagée entre dev et prod sur le VPS :
+# utiliser le MÊME mot de passe Grafana dans les deux fichiers Vault.
+
+vault_grafana_admin_password: "change-moi-avec-un-vrai-mot-de-passe"
+vault_dockerhub_username: ""
+vault_dockerhub_password: ""
+vault_alertmanager_smtp_password: ""

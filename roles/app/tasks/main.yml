@@ -1,0 +1,42 @@
+---
+# Déroulé (≈ ce que font ensemble le Deployment, le Service, l'Ingress et Argo CD) :
+#   1. validation   2. confirmation (prod)   3. image   4. calcul du nombre d'instances
+#   5. rolling update   6. réduction éventuelle   7. métadonnées   8. alertes   9. vérification
+
+- name: Valider les paramètres
+  ansible.builtin.import_tasks: validate.yml
+  tags: [app, always]
+
+- name: Demander confirmation (prod)
+  ansible.builtin.import_tasks: confirm.yml
+  when: app_deploy_confirm | bool
+  tags: [app]
+
+- name: Préparer l'image
+  ansible.builtin.import_tasks: image.yml
+  tags: [app, image]
+
+- name: Calculer le nombre d'instances
+  ansible.builtin.import_tasks: replicas.yml
+  tags: [app, scale]
+
+- name: Mise à jour progressive (rolling update)
+  ansible.builtin.import_tasks: rolling.yml
+  tags: [app, scale]
+
+- name: Supprimer les instances en trop
+  ansible.builtin.import_tasks: scale_down.yml
+  tags: [app, scale]
+
+- name: Écrire les métadonnées de déploiement (après succès du rolling update)
+  ansible.builtin.import_tasks: meta.yml
+  tags: [app]
+
+- name: Règles d'alerte
+  ansible.builtin.import_tasks: alerts.yml
+  when: app_alerts_enabled | bool
+  tags: [app, alerts]
+
+- name: Vérifier le déploiement de bout en bout
+  ansible.builtin.import_tasks: verify.yml
+  tags: [app, verify]

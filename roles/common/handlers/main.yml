@@ -1,0 +1,24 @@
+---
+# Un handler ne s'exécute que s'il a été notifié par une tâche "changed",
+# une seule fois, à la fin du play (ou au prochain meta: flush_handlers).
+
+- name: Redémarrer journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted
+
+- name: Redémarrer SSH
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: restarted
+
+- name: Signaler un redémarrage nécessaire
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: common_reboot_required
+  notify: Afficher l'alerte de redémarrage
+
+- name: Afficher l'alerte de redémarrage
+  ansible.builtin.debug:
+    msg: "Un redémarrage du serveur est nécessaire (noyau mis à jour). Le planifier : ansible all -b -m ansible.builtin.reboot"
+  when: common_reboot_required.stat.exists

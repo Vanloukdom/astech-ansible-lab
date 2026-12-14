@@ -1,0 +1,15 @@
+---
+# Configuration ansible-lint — https://ansible.readthedocs.io/projects/lint/
+profile: production
+
+exclude_paths:
+  - .venv/
+  - collections/
+  - .github/
+  - extensions/eda/   # rulebooks EDA : syntaxe différente des playbooks
+
+# Le module de pause demande une saisie : volontaire pour la prod
+skip_list: []
+
+warn_list:
+  - experimental

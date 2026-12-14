@@ -1,0 +1,15 @@
+---
+- name: Créer le dossier des métadonnées
+  ansible.builtin.file:
+    path: "{{ app_meta_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Générer info.json (environnement, version, commit Git)
+  ansible.builtin.template:
+    src: info.json.j2
+    dest: "{{ app_meta_dir }}/info.json"
+    mode: "0644"
+  vars:
+    # lookup('pipe') s'exécute sur la machine de CONTRÔLE (votre poste), pas sur le serveur
+    app_git_commit: "{{ lookup('ansible.builtin.pipe', 'git rev-parse --short HEAD 2>/dev/null || echo local') }}"

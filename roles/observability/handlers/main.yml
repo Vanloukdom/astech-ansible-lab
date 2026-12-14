@@ -1,0 +1,47 @@
+---
+- name: Redémarrer Loki
+  community.docker.docker_container:
+    name: loki
+    state: started
+    restart: true
+
+- name: Redémarrer Tempo
+  community.docker.docker_container:
+    name: tempo
+    state: started
+    restart: true
+
+- name: Redémarrer Alloy
+  community.docker.docker_container:
+    name: alloy
+    state: started
+    restart: true
+
+- name: Redémarrer Grafana
+  community.docker.docker_container:
+    name: grafana
+    state: started
+    restart: true
+
+# Rechargement à chaud (sans coupure) via l'API HTTP.
+# "listen" : d'autres rôles (app) peuvent notifier ce handler par ce nom générique.
+- name: Recharger Prometheus
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_ports.prometheus }}/-/reload"
+    method: POST
+    status_code: 200
+  register: observability_prom_reload
+  until: observability_prom_reload.status == 200
+  retries: 10
+  delay: 3
+  listen: reload prometheus
+
+- name: Recharger Alertmanager
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_ports.alertmanager }}/-/reload"
+    method: POST
+    status_code: 200
+  register: observability_am_reload
+  until: observability_am_reload.status == 200
+  retries: 10
+  delay: 3

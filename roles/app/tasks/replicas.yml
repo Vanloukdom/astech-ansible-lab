@@ -1,0 +1,41 @@
+---
+# Combien d'instances faut-il ?
+#  - autoscaling désactivé : app_replicas (valeur fixe de l'inventaire)
+#  - autoscaling activé    : on GARDE le nombre actuel, borné entre min et max,
+#    + app_scale_step si scale.yml / EDA en demande un.
+#
+# C'est l'équivalent du "replicas conditionnel" du chart Helm : sans ça, chaque
+# déploiement remettrait le nombre de l'inventaire et annulerait le scaling dynamique
+# (le même conflit qu'entre l'HPA et le selfHeal d'Argo CD).
+
+- name: Lister les instances existantes de l'environnement
+  community.docker.docker_host_info:
+    containers: true
+    containers_all: true          # y compris les conteneurs arrêtés
+    containers_filters:
+      label:
+        - "astech.app={{ app_name }}"
+        - "astech.env={{ app_env }}"
+  register: app_host_info
+
+- name: Calculer les instances existantes, voulues et en trop
+  ansible.builtin.set_fact:
+    app_existing_instances: "{{ app_existing }}"
+    app_desired_count: "{{ app_count }}"
+    app_desired_instances: "{{ app_container_prefix | astech_instance_names(app_count) }}"
+    app_extra_instances: "{{ app_existing | difference(app_container_prefix | astech_instance_names(app_count)) }}"
+  vars:
+    app_existing: >-
+      {{ app_host_info.containers
+         | map(attribute='Names') | map('first') | map('regex_replace', '^/', '')
+         | sort }}
+    app_count: >-
+      {{ ((app_existing | length) + (app_scale_step | int)) | astech_clamp(app_autoscaling.min, app_autoscaling.max)
+         if app_autoscaling.enabled else app_replicas | int }}
+
+- name: Résumé du dimensionnement
+  ansible.builtin.debug:
+    msg:
+      - "Instances existantes : {{ app_existing_instances | length }} {{ app_existing_instances }}"
+      - "Instances voulues    : {{ app_desired_count }} {{ app_desired_instances }}"
+      - "À supprimer          : {{ app_extra_instances }}"

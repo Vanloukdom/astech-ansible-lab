@@ -1,0 +1,56 @@
+---
+- name: Provisionner les sources de données Grafana
+  ansible.builtin.template:
+    src: grafana-datasources.yml.j2
+    dest: "{{ observability_dir }}/grafana/provisioning/datasources/datasources.yml"
+    mode: "0644"
+  notify: Redémarrer Grafana
+
+- name: Déclarer le fournisseur de tableaux de bord
+  ansible.builtin.copy:
+    src: grafana-dashboards.yml
+    dest: "{{ observability_dir }}/grafana/provisioning/dashboards/dashboards.yml"
+    mode: "0644"
+  notify: Redémarrer Grafana
+
+# copy et non template : le JSON Grafana contient des {{ }} (légendes) qui
+# seraient interprétés par Jinja2.
+- name: Déposer les tableaux de bord
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: "{{ observability_dir }}/grafana/dashboards/"
+    mode: "0644"
+
+- name: Lancer Grafana
+  community.docker.docker_container:
+    name: grafana
+    image: "{{ observability_images.grafana }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    user: "{{ observability_uids.grafana }}"
+    networks:
+      - name: "{{ observability_network }}"
+      - name: "{{ observability_web_network }}"   # joignable par Traefik
+    published_ports:
+      - "127.0.0.1:{{ observability_ports.grafana }}:3000"
+    env:
+      GF_SECURITY_ADMIN_USER: "{{ observability_grafana_admin_user }}"
+      GF_SECURITY_ADMIN_PASSWORD: "{{ observability_grafana_admin_password }}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: "http://{{ observability_grafana_hostname }}{{ '' if astech_http_port | int == 80 else ':' ~ astech_http_port }}"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - "{{ observability_dir }}/grafana/provisioning:/etc/grafana/provisioning:ro"
+      - "{{ observability_dir }}/grafana/dashboards:/var/lib/grafana/dashboards:ro"
+      - "{{ observability_dir }}/data/grafana:/var/lib/grafana"
+    labels:
+      astech.app: grafana
+      astech.managed-by: ansible
+  no_log: true    # la tâche contient le mot de passe admin
+
+- name: Publier Grafana derrière Traefik
+  ansible.builtin.template:
+    src: traefik-grafana.yml.j2
+    dest: "{{ observability_traefik_dynamic_dir }}/grafana.yml"
+    mode: "0644"

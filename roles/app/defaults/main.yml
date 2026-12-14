@@ -1,0 +1,56 @@
+---
+# Valeurs par défaut du rôle app (≈ values.yaml du chart Helm).
+# Les valeurs par environnement sont dans inventories/<env>/group_vars/all/main.yml.
+
+app_name: astech-app
+app_env: dev
+app_version: "1.3"
+
+# Source de l'image :
+#  - build : Ansible copie app/ sur le serveur et construit l'image localement (pas de registre)
+#  - pull  : image téléchargée depuis un registre (Docker Hub privé → identifiants Vault)
+app_image_source: build
+app_image_repository: "{{ app_name if app_image_source == 'build' else 'vansorel/astech-app' }}"
+app_image: "{{ app_image_repository }}:{{ app_version }}"
+app_source_dir: "{{ playbook_dir }}/../app/"
+app_registry_username: "{{ vault_dockerhub_username | default('') }}"
+app_registry_password: "{{ vault_dockerhub_password | default('') }}"
+
+# Nombre d'instances (≈ replicas) et autoscaling (≈ HPA)
+app_replicas: 1
+app_autoscaling:
+  enabled: false
+  min: 1
+  max: 1
+  cpu_threshold: 0.5
+# Pas de scaling demandé par scale.yml / EDA (+1 = ajouter une instance, -99 = revenir au minimum)
+app_scale_step: 0
+
+app_hostname: ""
+app_resources:
+  cpus: 0.2
+  memory: 64m
+  memory_reservation: 32m
+
+# Rolling update (≈ maxUnavailable: 1 + readinessProbe)
+app_drain_seconds: 3          # temps laissé à Traefik pour vider l'instance avant de la remplacer
+app_health_retries: 30        # 30 × 2 s = 60 s maximum pour devenir "healthy" (≈ progressDeadlineSeconds)
+app_health_delay: 2
+
+app_deploy_confirm: false
+
+app_alerts_enabled: true
+app_alert_severity: warning
+app_promtool_image: prom/prometheus:v3.2.1
+
+# Chemins sur le serveur
+app_container_prefix: "astech-{{ app_env }}"
+app_build_dir: "{{ astech_base_dir }}/build/{{ app_name }}"
+app_meta_dir: "{{ astech_base_dir }}/apps/{{ app_container_prefix }}/meta"
+app_traefik_dynamic_dir: "{{ astech_base_dir }}/traefik/dynamic"
+app_prometheus_rules_dir: "{{ astech_base_dir }}/observability/prometheus/rules"
+app_prometheus_url: http://127.0.0.1:9090
+app_network: "{{ astech_network_web | default('astech-web') }}"
+
+# Hôte qui porte Prometheus (les règles d'alerte y sont déposées par délégation)
+app_monitoring_host: "{{ groups['monitoring'][0] if (groups['monitoring'] | default([])) | length > 0 else inventory_hostname }}"

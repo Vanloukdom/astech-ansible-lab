@@ -1,0 +1,23 @@
+---
+# Avant de publier le port HTTP, on vérifie qu'il n'est pas déjà pris
+# (ex. Traefik du cluster k3s ou relais socat de kind sur le même VPS).
+
+- name: Rechercher un processus en écoute sur le port HTTP
+  ansible.builtin.command: ss -ltnH "sport = :{{ traefik_http_port }}"
+  register: traefik_port_check
+  changed_when: false        # une lecture ne modifie rien : jamais "changed"
+  check_mode: false          # s'exécute même en --check (sinon le résultat serait vide)
+
+- name: Lire l'état d'un éventuel conteneur Traefik existant
+  community.docker.docker_container_info:
+    name: "{{ traefik_container_name }}"
+  register: traefik_existing
+
+- name: Échouer si le port est occupé par un autre service
+  ansible.builtin.assert:
+    that: traefik_port_check.stdout | length == 0 or traefik_existing.exists
+    fail_msg: >-
+      Le port {{ traefik_http_port }} est déjà utilisé sur {{ inventory_hostname }} par un autre service
+      (k3s, kind, nginx...). Choisir un autre port : astech_http_port: 8090
+      dans playbooks/group_vars/all/main.yml, ou -e astech_http_port=8090.
+    success_msg: "Port {{ traefik_http_port }} disponible"

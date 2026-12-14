@@ -1,0 +1,23 @@
+# Mot de passe Vault : ne JAMAIS le versionner
+.vault_pass
+*.vault_pass
+
+# Fichiers Vault en clair (seuls les vault.yml CHIFFRÉS sont commités)
+**/vault.yml.decrypted
+vault.plain.yml
+
+# Cache et artefacts Ansible
+.ansible_cache/
+.ansible/
+collections/ansible_collections/
+*.retry
+
+# Environnement Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Molecule
+.cache/
+molecule/**/.molecule/

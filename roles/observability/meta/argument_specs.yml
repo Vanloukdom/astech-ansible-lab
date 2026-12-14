@@ -1,0 +1,21 @@
+---
+# Validation automatique des variables d'entrée du rôle (avant toute tâche).
+# Une variable mal typée ou manquante arrête le rôle avec un message clair.
+argument_specs:
+  main:
+    short_description: Stack d'observabilité conteneurisée
+    options:
+      observability_grafana_admin_password:
+        type: str
+        required: true
+        no_log: true
+        description: Mot de passe administrateur Grafana (depuis Vault).
+      observability_prometheus_retention:
+        type: str
+        description: Durée de rétention Prometheus (ex. 7d).
+      observability_components:
+        type: dict
+        description: Briques à activer.
+      observability_alertmanager_email_to:
+        type: str
+        description: Destinataire des alertes (vide = pas d'e-mail).

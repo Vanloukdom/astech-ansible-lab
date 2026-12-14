@@ -1,0 +1,49 @@
+# {{ ansible_managed }}
+{% set email_enabled = observability_alertmanager_email_to | length > 0 %}
+{% set eda_enabled = observability_alertmanager_eda_webhook_url | length > 0 %}
+{% if email_enabled %}
+global:
+  smtp_smarthost: "{{ observability_alertmanager_smtp_host }}"
+  smtp_from: "{{ observability_alertmanager_smtp_from }}"
+  smtp_auth_username: "{{ observability_alertmanager_smtp_username }}"
+  smtp_auth_password: "{{ observability_alertmanager_smtp_password }}"
+  smtp_require_tls: true
+{% endif %}
+
+route:
+  receiver: default
+  group_by: [alertname, env]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+{% if eda_enabled %}
+    # Alertes de charge → Event-Driven Ansible (scaling automatique)
+    - matchers: ['alertname="AstechChargeElevee"']
+      receiver: eda
+      group_wait: 10s
+      continue: true
+{% endif %}
+    - matchers: ['severity="critical"']
+      receiver: default
+      repeat_interval: 1h
+
+receivers:
+  - name: default
+{% if email_enabled %}
+    email_configs:
+      - to: "{{ observability_alertmanager_email_to }}"
+        send_resolved: true
+{% endif %}
+{% if eda_enabled %}
+  - name: eda
+    webhook_configs:
+      - url: "{{ observability_alertmanager_eda_webhook_url }}"
+        send_resolved: true
+{% endif %}
+
+inhibit_rules:
+  # Une alerte critique masque l'alerte warning du même nom
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [alertname, env]

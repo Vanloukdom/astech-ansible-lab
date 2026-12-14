@@ -1,0 +1,25 @@
+---
+# Variables propres à l'environnement PROD (équivalent de values-prod.yaml).
+
+app_env: prod
+app_hostname: "astech.{{ astech_base_domain }}"
+
+# Nombre d'instances fixe : 3
+app_replicas: 3
+app_autoscaling:
+  enabled: false
+  min: 3
+  max: 3
+  cpu_threshold: 0.5
+
+app_resources:
+  cpus: 0.2
+  memory: 64m
+  memory_reservation: 32m
+
+app_alert_severity: critical  # mêmes règles, urgence plus haute en prod
+
+# Prod : confirmation manuelle avant déploiement
+# (≈ application Argo CD sans "automated" → sync manuelle)
+# En CI :  -e app_deploy_confirm=false
+app_deploy_confirm: true

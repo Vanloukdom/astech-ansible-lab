@@ -1,0 +1,43 @@
+---
+- name: Générer la configuration de Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ observability_dir }}/prometheus/prometheus.yml"
+    mode: "0644"
+  notify: Recharger Prometheus
+
+- name: Déposer les règles d'alerte de la plateforme
+  ansible.builtin.template:
+    src: rules-platform.yml.j2
+    dest: "{{ observability_dir }}/prometheus/rules/platform.yml"
+    mode: "0644"
+    # Le fichier est vérifié par promtool AVANT d'être mis en place
+    validate: >-
+      docker run --rm --user 0 -v %s:/tmp/rules.yml:ro --entrypoint promtool
+      {{ observability_images.prometheus }} check rules /tmp/rules.yml
+  notify: Recharger Prometheus
+
+- name: Lancer Prometheus
+  community.docker.docker_container:
+    name: prometheus
+    image: "{{ observability_images.prometheus }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    user: "{{ observability_uids.prometheus }}"
+    networks:
+      - name: "{{ observability_network }}"
+    published_ports:
+      - "127.0.0.1:{{ observability_ports.prometheus }}:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ observability_prometheus_retention }}
+      - --web.enable-lifecycle          # autorise POST /-/reload (rechargement à chaud)
+    volumes:
+      - "{{ observability_dir }}/prometheus:/etc/prometheus:ro"
+      # Données persistantes sur l'hôte (en K8s : emptyDir → historique perdu)
+      - "{{ observability_dir }}/data/prometheus:/prometheus"
+    labels:
+      astech.app: prometheus
+      astech.managed-by: ansible

@@ -1,0 +1,28 @@
+---
+# EXEMPLE d'inventaire DYNAMIQUE (non utilisé par le lab).
+# Au lieu de lister les IP à la main, Ansible interroge l'API AWS à chaque exécution.
+#
+# Prérequis : collection amazon.aws + boto3/botocore + identifiants AWS (profil, rôle IAM, SSO)
+#   ansible-galaxy collection install amazon.aws
+#   pip install boto3 botocore
+# Test :
+#   ansible-inventory -i inventories/aws/aws_ec2.yml --graph
+#
+# Le nom du fichier DOIT se terminer par aws_ec2.yml (ou .yaml) pour que le plugin le reconnaisse.
+plugin: amazon.aws.aws_ec2
+regions:
+  - eu-west-3                    # Paris
+filters:
+  instance-state-name: running
+  tag:Project: astech
+# Groupes créés automatiquement à partir des tags : tag Role=webservers → groupe webservers
+keyed_groups:
+  - key: tags.Role
+    separator: ""
+  - key: tags.Env
+    prefix: env
+hostnames:
+  - tag:Name
+  - private-ip-address
+compose:
+  ansible_host: private_ip_address   # connexion via IP privée (bastion / SSM / VPN)

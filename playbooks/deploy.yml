@@ -1,0 +1,42 @@
+---
+# Déploiement de l'application (≈ synchronisation Argo CD).
+#   make deploy                       → dev
+#   make deploy ENV=prod              → prod (confirmation demandée)
+#   ansible-playbook playbooks/deploy.yml -e app_version=1.4
+#
+# serial: 1            → un hôte à la fois (rolling update ENTRE machines)
+# max_fail_percentage  → on s'arrête dès qu'un hôte échoue (les autres restent intacts)
+# À l'intérieur d'un hôte, le rôle app remplace aussi les conteneurs un par un.
+
+- name: Déployer l'application AS-Tech
+  hosts: webservers
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+
+  pre_tasks:
+    - name: Vérifier la version d'Ansible
+      ansible.builtin.assert:
+        that: ansible_version.full is version('2.15', '>=')
+        fail_msg: "Ansible >= 2.15 requis (actuel : {{ ansible_version.full }})"
+        quiet: true
+      run_once: true
+      delegate_to: localhost
+      become: false
+      tags: [always]
+
+    - name: Vérifier que la plateforme (Traefik) est en place
+      community.docker.docker_container_info:
+        name: traefik
+      register: deploy_traefik
+      tags: [always]
+
+    - name: Échouer si Traefik est absent
+      ansible.builtin.assert:
+        that: deploy_traefik.exists and deploy_traefik.container.State.Running
+        fail_msg: "Traefik n'est pas démarré sur {{ inventory_hostname }} : lancer d'abord  make platform"
+        quiet: true
+      tags: [always]
+
+  roles:
+    - role: app

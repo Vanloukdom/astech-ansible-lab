@@ -1,0 +1,22 @@
+---
+# Variables PARTAGÉES par tous les environnements.
+# Fichier placé à côté des playbooks (playbooks/group_vars) : chargé par tous
+# les playbooks, quel que soit l'inventaire choisi.
+#
+# Attention à la précédence : playbooks/group_vars/all l'emporte sur
+# inventories/<env>/group_vars/all. On ne met donc ICI aucune variable
+# définie par environnement (app_env, app_replicas...).
+
+astech_base_dir: /opt/astech
+astech_timezone: Europe/Paris
+
+# Domaine wildcard gratuit : <n'importe quoi>.93.127.162.226.nip.io → 93.127.162.226
+astech_base_domain: "{{ hostvars[inventory_hostname]['ansible_host'] | default(inventory_hostname) }}.nip.io"
+
+# Port HTTP public de Traefik. Si un cluster k3s/kind occupe déjà le port 80
+# sur le VPS, utiliser par exemple 8090 (les URL deviennent http://host:8090).
+astech_http_port: 80
+
+# Réseaux Docker (≈ namespaces réseau)
+astech_network_web: astech-web                  # Traefik ↔ applications ↔ Grafana
+astech_network_monitoring: astech-monitoring    # stack d'observabilité

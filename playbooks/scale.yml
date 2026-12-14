@@ -1,0 +1,59 @@
+---
+# Scaling manuel ou déclenché par Event-Driven Ansible (≈ HPA).
+#   make scale-up      → +1 instance (dans la limite de app_autoscaling.max)
+#   make scale-down    → retour à app_autoscaling.min
+# Ne fonctionne que si app_autoscaling.enabled est vrai pour l'environnement.
+
+- name: Ajuster le nombre d'instances
+  hosts: webservers
+  become: true
+  gather_facts: false
+  vars:
+    scale_action: up                  # up | down (surchargé par -e scale_action=...)
+
+  pre_tasks:
+    - name: Vérifier l'action demandée
+      ansible.builtin.assert:
+        that: scale_action in ['up', 'down']
+        fail_msg: "scale_action doit valoir up ou down"
+        quiet: true
+
+    - name: Refuser le scaling sur un environnement à nombre fixe
+      ansible.builtin.assert:
+        that: app_autoscaling.enabled
+        fail_msg: >-
+          L'autoscaling est désactivé en {{ app_env }} : modifier app_replicas dans
+          inventories/{{ app_env }}/group_vars/all/main.yml puis lancer make deploy ENV={{ app_env }}.
+        quiet: true
+
+    # Le scaling doit garder la version EN PLACE (comme l'HPA garde le template du
+    # Deployment). Sinon, une version déployée avec -e app_version=1.4 serait
+    # remplacée par la version par défaut de l'inventaire.
+    - name: Lire la version actuellement déployée
+      community.docker.docker_container_info:
+        name: "astech-{{ app_env }}-1"
+      register: scale_current
+
+    - name: Échouer si l'application n'est pas encore déployée
+      ansible.builtin.assert:
+        that: scale_current.exists
+        fail_msg: "Aucune instance astech-{{ app_env }}-1 : lancer d'abord make deploy ENV={{ app_env }}"
+        quiet: true
+
+    - name: Conserver la version en place
+      ansible.builtin.set_fact:
+        app_version: "{{ scale_current.container.Config.Labels['astech.version'] }}"
+
+  tasks:
+    # import_role avec tasks_from : on rejoue seulement le calcul et le rolling update,
+    # sans reconstruire l'image ni demander de confirmation.
+    - name: Recalculer et appliquer le nombre d'instances
+      ansible.builtin.include_role:
+        name: app
+        tasks_from: "{{ item }}"
+      loop:
+        - replicas.yml
+        - rolling.yml
+        - scale_down.yml
+      vars:
+        app_scale_step: "{{ 1 if scale_action == 'up' else -99 }}"

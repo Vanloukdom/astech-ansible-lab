@@ -1,0 +1,24 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Lire la liste des paquets installés
+      ansible.builtin.package_facts:
+
+    - name: Vérifier que les paquets de base sont présents
+      ansible.builtin.assert:
+        that:
+          - "'curl' in ansible_facts.packages"
+          - "'jq' in ansible_facts.packages"
+          - "'unattended-upgrades' in ansible_facts.packages"
+
+    - name: Lire la configuration journald
+      ansible.builtin.slurp:
+        src: /etc/systemd/journald.conf.d/90-astech.conf
+      register: common_journald_conf
+
+    - name: Vérifier la limite de taille des journaux
+      ansible.builtin.assert:
+        that: "'SystemMaxUse=500M' in (common_journald_conf.content | b64decode)"

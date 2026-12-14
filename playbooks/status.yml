@@ -1,0 +1,56 @@
+---
+# État de santé d'un environnement (≈ kubectl get pods + argocd app get).
+#   make status            make status ENV=prod
+
+- name: État de l'environnement
+  hosts: webservers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Lister les conteneurs du projet
+      community.docker.docker_host_info:
+        containers: true
+        containers_all: true
+        containers_filters:
+          label: astech.managed-by=ansible
+      register: status_host
+
+    - name: Interroger l'application à travers Traefik
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ astech_http_port }}/meta/info.json"
+        headers:
+          Host: "{{ app_hostname }}"
+        return_content: true
+      register: status_app
+      failed_when: false          # on veut un rapport, pas un arrêt
+
+    - name: Interroger Prometheus sur les alertes actives
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/alerts
+        return_content: true
+      register: status_alerts
+      failed_when: false
+      delegate_to: "{{ groups['monitoring'][0] }}"
+
+    - name: Afficher le rapport
+      ansible.builtin.debug:
+        msg:
+          - "Environnement : {{ app_env }}  ({{ app_hostname }})"
+          - "Application   : {{ status_app_state }}"
+          - "Conteneurs    :"
+          - "{{ status_containers }}"
+          - "Alertes actives : {{ status_firing | length }} {{ status_firing }}"
+      vars:
+        status_app_state: >-
+          {{ 'OK — version ' ~ status_app.json.version if status_app.status | default(0) == 200
+             else 'KO (HTTP ' ~ status_app.status | default('?') ~ ')' }}
+        status_containers: >-
+          {{ status_host.containers
+             | map(attribute='Names') | map('first') | map('regex_replace', '^/', '')
+             | zip(status_host.containers | map(attribute='Status'))
+             | map('join', ' → ') | list | sort }}
+        status_firing: >-
+          {{ (status_alerts.json.data.alerts | default([]))
+             | selectattr('state', 'equalto', 'firing')
+             | map(attribute='labels.alertname') | list }}

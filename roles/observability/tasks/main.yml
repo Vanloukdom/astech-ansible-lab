@@ -1,0 +1,47 @@
+---
+- name: Préparer les dossiers et vérifier les secrets
+  ansible.builtin.import_tasks: prepare.yml
+  tags: [observability]
+
+- name: Exporters (node-exporter, cAdvisor)
+  ansible.builtin.import_tasks: exporters.yml
+  tags: [observability, exporters]
+
+- name: Loki (logs)
+  ansible.builtin.import_tasks: loki.yml
+  when: observability_components.loki
+  tags: [observability, loki]
+
+- name: Tempo (traces)
+  ansible.builtin.import_tasks: tempo.yml
+  when: observability_components.tempo
+  tags: [observability, tempo]
+
+- name: Alloy (collecte logs + traces)
+  ansible.builtin.import_tasks: alloy.yml
+  when: observability_components.alloy
+  tags: [observability, alloy]
+
+- name: Alertmanager (routage des alertes)
+  ansible.builtin.import_tasks: alertmanager.yml
+  when: observability_components.alertmanager
+  tags: [observability, alertmanager]
+
+- name: Prometheus (métriques + règles d'alerte)
+  ansible.builtin.import_tasks: prometheus.yml
+  when: observability_components.prometheus
+  tags: [observability, prometheus]
+
+- name: Grafana (visualisation)
+  ansible.builtin.import_tasks: grafana.yml
+  when: observability_components.grafana
+  tags: [observability, grafana]
+
+# Les handlers (redémarrages) passent AVANT les tests de disponibilité
+- name: Appliquer les handlers en attente
+  ansible.builtin.meta: flush_handlers
+  tags: [observability]
+
+- name: Vérifier la disponibilité de chaque brique
+  ansible.builtin.import_tasks: healthcheck.yml
+  tags: [observability, healthcheck]

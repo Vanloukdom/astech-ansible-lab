@@ -1,0 +1,65 @@
+---
+# Suppression d'un environnement (application uniquement par défaut).
+#   make destroy                                   → supprime astech-dev-*
+#   make destroy ARGS="-e destroy_platform=true"   → + Traefik et observabilité
+#   make destroy ARGS="-e destroy_data=true"       → + données (Prometheus, Loki, Grafana...)
+
+- name: Supprimer l'environnement
+  hosts: webservers:monitoring
+  become: true
+  gather_facts: false
+  vars:
+    destroy_platform: false
+    destroy_data: false
+
+  # vars_prompt : saisie interactive AVANT le play
+  vars_prompt:
+    - name: destroy_confirmation
+      prompt: "Taper le nom de l'environnement à supprimer pour confirmer"
+      private: false
+
+  pre_tasks:
+    - name: Vérifier la confirmation
+      ansible.builtin.assert:
+        that: destroy_confirmation == app_env
+        fail_msg: "Confirmation incorrecte : rien n'a été supprimé."
+        quiet: true
+
+  tasks:
+    - name: Lister les instances de l'application
+      community.docker.docker_host_info:
+        containers: true
+        containers_all: true
+        containers_filters:
+          label: "astech.env={{ app_env }}"
+      register: destroy_instances
+
+    - name: Supprimer les instances
+      community.docker.docker_container:
+        name: "{{ item }}"
+        state: absent
+      loop: "{{ destroy_instances.containers | map(attribute='Names') | map('first') | map('regex_replace', '^/', '') | list }}"
+
+    - name: Supprimer la route Traefik, les métadonnées et les règles d'alerte
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ astech_base_dir }}/traefik/dynamic/astech-{{ app_env }}.yml"
+        - "{{ astech_base_dir }}/apps/astech-{{ app_env }}"
+        - "{{ astech_base_dir }}/observability/prometheus/rules/astech-{{ app_env }}.yml"
+
+    - name: Supprimer la plateforme
+      when: destroy_platform | bool
+      block:
+        - name: Supprimer les conteneurs de la plateforme
+          community.docker.docker_container:
+            name: "{{ item }}"
+            state: absent
+          loop: [traefik, grafana, prometheus, alertmanager, loki, tempo, alloy, node-exporter, cadvisor]
+
+        - name: Supprimer les données persistantes
+          ansible.builtin.file:
+            path: "{{ astech_base_dir }}"
+            state: absent
+          when: destroy_data | bool

@@ -1,0 +1,25 @@
+---
+# "until / retries / delay" : on répète la tâche jusqu'à ce que la condition soit vraie.
+# Loki et Tempo mettent 15 à 30 s à se déclarer prêts.
+
+- name: Attendre que chaque brique soit prête
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ observability_ports[item.key] }}{{ item.value }}"
+    status_code: 200
+  loop: "{{ observability_ready_endpoints | dict2items | selectattr('key', 'in', observability_enabled_components) }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: observability_ready
+  until: observability_ready.status == 200
+  retries: 30
+  delay: 3
+  vars:
+    observability_ready_endpoints:
+      prometheus: /-/ready
+      alertmanager: /-/ready
+      grafana: /api/health
+      loki: /ready
+      tempo: /ready
+      alloy: /-/ready
+    # Liste des briques activées, calculée avec des filtres Jinja2
+    observability_enabled_components: "{{ observability_components | dict2items | selectattr('value') | map(attribute='key') | list }}"

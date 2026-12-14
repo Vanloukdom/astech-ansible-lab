@@ -1,0 +1,25 @@
+---
+# Test de bout en bout : la requête passe par Traefik exactement comme celle
+# d'un utilisateur (en-tête Host), et la version servie doit être la bonne.
+
+- name: Interroger l'application à travers Traefik
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ astech_http_port }}/meta/info.json"
+    headers:
+      Host: "{{ app_hostname }}"
+    return_content: true
+    status_code: 200
+  register: app_verify
+  until:
+    - app_verify.status == 200
+    - app_verify.json.version | default('') == app_version
+  retries: 15
+  delay: 2
+  when: not ansible_check_mode
+
+- name: Afficher le résultat
+  ansible.builtin.debug:
+    msg: >-
+      {{ app_env | upper }} OK — version {{ app_version }}, {{ app_desired_count }} instance(s),
+      URL : http://{{ app_hostname }}{{ '' if astech_http_port | int == 80 else ':' ~ astech_http_port }}
+  when: not ansible_check_mode

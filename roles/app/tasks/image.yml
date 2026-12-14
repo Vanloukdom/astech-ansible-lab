@@ -1,0 +1,40 @@
+---
+# ---------- Option 1 : construire l'image sur le serveur ----------
+- name: Construire l'image sur le serveur
+  when: app_image_source == 'build'
+  block:
+    - name: Copier les sources de l'image (app/)
+      ansible.builtin.copy:
+        src: "{{ app_source_dir }}"      # "/" final : copie le CONTENU du dossier
+        dest: "{{ app_build_dir }}/"
+        mode: preserve                   # garde les droits d'origine (scripts exécutables)
+      register: app_sources
+
+    - name: Construire l'image {{ app_image }}
+      community.docker.docker_image:
+        name: "{{ app_image_repository }}"
+        tag: "{{ app_version }}"
+        source: build
+        build:
+          path: "{{ app_build_dir }}"
+          pull: true                     # récupère la dernière image de base nginx:1.27-alpine
+        # reconstruire si les sources ont changé, même tag conservé
+        force_source: "{{ app_sources.changed }}"
+        state: present
+
+# ---------- Option 2 : télécharger depuis un registre ----------
+- name: Télécharger l'image depuis le registre
+  when: app_image_source == 'pull'
+  block:
+    - name: Se connecter au registre (secret Vault)
+      community.docker.docker_login:
+        username: "{{ app_registry_username }}"
+        password: "{{ app_registry_password }}"
+      when: app_registry_username | length > 0
+      no_log: true          # le mot de passe n'apparaît jamais dans la sortie
+
+    - name: Télécharger {{ app_image }}
+      community.docker.docker_image:
+        name: "{{ app_image }}"
+        source: pull
+        state: present

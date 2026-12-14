@@ -1,0 +1,80 @@
+# {{ ansible_managed }}
+# Règles d'alerte de l'environnement {{ app_env }} (≈ PrometheusRule du chart Helm).
+# Les valeurs viennent d'Ansible ({{ '{{ app_env }}' }}...), les {% raw %}{{ $labels }}{% endraw %} et
+# {% raw %}{{ $value }}{% endraw %} sont des modèles Prometheus protégés par {{ '{% raw %}' }}.
+{% set sel = 'container_label_astech_app="' ~ app_name ~ '", container_label_astech_env="' ~ app_env ~ '"' %}
+{% set svc = 'service="' ~ app_container_prefix ~ '@file"' %}
+{% set expected = app_autoscaling.min if app_autoscaling.enabled else app_replicas %}
+groups:
+  - name: {{ app_container_prefix }}.rules
+    rules:
+      - alert: AstechInstancesManquantes
+        expr: (sum(traefik_service_server_up{ {{- svc -}} }) or vector(0)) < {{ expected }}
+        for: 2m
+        labels:
+          severity: {{ app_alert_severity }}
+          env: {{ app_env }}
+        annotations:
+          summary: "Instances indisponibles en {{ app_env }}"
+          description: "{% raw %}{{ $value }}{% endraw %} instance(s) saine(s) sur {{ expected }} attendue(s) depuis plus de 2 minutes."
+
+      - alert: AstechRedemarragesFrequents
+        expr: changes(container_start_time_seconds{ {{- sel -}} }[10m]) > 2
+        labels:
+          severity: {{ app_alert_severity }}
+          env: {{ app_env }}
+        annotations:
+          summary: "Redémarrages répétés en {{ app_env }}"
+          description: "Le conteneur {% raw %}{{ $labels.name }}{% endraw %} a redémarré {% raw %}{{ $value }}{% endraw %} fois en 10 minutes."
+
+      - alert: AstechMemoireProcheLimite
+        expr: |
+          container_memory_working_set_bytes{ {{- sel -}} }
+            / container_spec_memory_limit_bytes{ {{- sel -}} } > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          env: {{ app_env }}
+        annotations:
+          summary: "Mémoire > 80 % de la limite en {{ app_env }}"
+          description: "{% raw %}{{ $labels.name }} utilise {{ $value | humanizePercentage }}{% endraw %} de sa limite mémoire."
+
+      - alert: AstechErreurs5xx
+        expr: |
+          sum(rate(traefik_service_requests_total{ {{- svc -}}, code=~"5.."}[5m]))
+            / sum(rate(traefik_service_requests_total{ {{- svc -}} }[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: {{ app_alert_severity }}
+          env: {{ app_env }}
+        annotations:
+          summary: "Plus de 5 % d'erreurs 5xx en {{ app_env }}"
+          description: "Taux d'erreur : {% raw %}{{ $value | humanizePercentage }}{% endraw %}."
+
+      - alert: AstechLatenceElevee
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{ {{- svc -}} }[5m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          env: {{ app_env }}
+        annotations:
+          summary: "Latence p95 > 500 ms en {{ app_env }}"
+          description: "p95 : {% raw %}{{ $value | humanizeDuration }}{% endraw %}."
+{% if app_autoscaling.enabled %}
+
+      # Déclencheur de l'autoscaling (Alertmanager → Event-Driven Ansible → scale.yml)
+      # CPU consommé / CPU autorisé (limite cpus) de l'ensemble des instances
+      - alert: AstechChargeElevee
+        expr: |
+          sum(rate(container_cpu_usage_seconds_total{ {{- sel -}} }[1m]))
+            / sum(container_spec_cpu_quota{ {{- sel -}} } / container_spec_cpu_period{ {{- sel -}} })
+            > {{ app_autoscaling.cpu_threshold }}
+        for: 1m
+        labels:
+          severity: info
+          env: {{ app_env }}
+        annotations:
+          summary: "Charge CPU élevée en {{ app_env }} : scaling demandé"
+          description: "CPU moyen à {% raw %}{{ $value | humanizePercentage }}{% endraw %} de la limite."
+{% endif %}

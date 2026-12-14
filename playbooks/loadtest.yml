@@ -1,0 +1,43 @@
+---
+# Test de charge avec "hey" (≈ kubectl run load --image=williamyeh/hey).
+#   make loadtest                                   → 3 min, 50 connexions, sur la dev
+#   make loadtest ARGS="-e loadtest_duration=1m -e loadtest_concurrency=20"
+#
+# Observer pendant le test : Grafana (tableau "AS-Tech — Vue d'ensemble")
+# et, si EDA tourne, le passage de 2 à 5 instances.
+
+- name: Test de charge
+  hosts: webservers
+  become: true
+  gather_facts: false
+  vars:
+    loadtest_duration: 3m
+    loadtest_concurrency: 50
+
+  tasks:
+    - name: Lancer hey depuis le réseau Docker (sans passer par Internet)
+      community.docker.docker_container:
+        name: "loadtest-{{ app_env }}"
+        image: williamyeh/hey:latest
+        pull: missing
+        networks:
+          - name: "{{ astech_network_web }}"
+        command:
+          - "-z"
+          - "{{ loadtest_duration }}"
+          - "-c"
+          - "{{ loadtest_concurrency }}"
+          - "-host"
+          - "{{ app_hostname }}"
+          - "http://traefik:80/"
+        detach: false             # attendre la fin du conteneur
+        cleanup: true             # le supprimer ensuite (≈ --rm)
+        output_logs: true
+      # Tâche longue : asynchrone, Ansible vérifie toutes les 15 s
+      async: 900
+      poll: 15
+      register: loadtest_result
+
+    - name: Afficher le résumé de hey
+      ansible.builtin.debug:
+        msg: "{{ (loadtest_result.container.Output | default('')).splitlines()[:28] }}"

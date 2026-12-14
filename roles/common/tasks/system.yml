@@ -1,0 +1,41 @@
+---
+- name: Définir le fuseau horaire
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+  tags: [molecule-notest]   # timedatectl indisponible dans un conteneur de test
+
+- name: Appliquer les paramètres noyau (sysctl)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-astech.conf
+    reload: true
+  loop: "{{ common_sysctl | dict2items }}"   # dict → liste de {key, value}
+  loop_control:
+    label: "{{ item.key }}={{ item.value }}" # affichage court dans la sortie
+  tags: [molecule-notest]                    # /proc/sys en lecture seule dans un conteneur
+
+- name: Créer le dossier de configuration journald
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Limiter la taille des journaux système
+  ansible.builtin.template:
+    src: journald.conf.j2
+    dest: /etc/systemd/journald.conf.d/90-astech.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Redémarrer journald
+
+- name: Créer le dossier racine du projet
+  ansible.builtin.file:
+    path: "{{ astech_base_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"

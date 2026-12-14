@@ -1,0 +1,8 @@
+{{ {
+  'app': app_name,
+  'env': app_env,
+  'version': app_version,
+  'image': app_image,
+  'commit': app_git_commit,
+  'deployed_by': 'ansible'
+} | to_nice_json }}

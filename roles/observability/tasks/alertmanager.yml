@@ -1,0 +1,34 @@
+---
+- name: Générer la configuration d'Alertmanager (contient des secrets)
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ observability_dir }}/alertmanager/alertmanager.yml"
+    owner: root
+    group: "{{ observability_uids.alertmanager }}"
+    mode: "0640"
+  no_log: "{{ observability_alertmanager_smtp_password | length > 0 }}"  # ne pas afficher le diff avec le mot de passe
+  notify: Recharger Alertmanager
+
+- name: Lancer Alertmanager
+  community.docker.docker_container:
+    name: alertmanager
+    image: "{{ observability_images.alertmanager }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    user: "{{ observability_uids.alertmanager }}"
+    networks:
+      - name: "{{ observability_network }}"
+    published_ports:
+      - "127.0.0.1:{{ observability_ports.alertmanager }}:9093"
+    etc_hosts:
+      host.docker.internal: host-gateway     # joindre l'hôte (EDA) depuis le conteneur
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - "{{ observability_dir }}/alertmanager:/etc/alertmanager:ro"
+      - "{{ observability_dir }}/data/alertmanager:/alertmanager"
+    labels:
+      astech.app: alertmanager
+      astech.managed-by: ansible

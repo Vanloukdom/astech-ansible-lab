@@ -1,0 +1,20 @@
+---
+- name: Vérifier qu'une clé SSH est bien autorisée pour l'utilisateur de connexion
+  ansible.builtin.stat:
+    path: "/home/{{ ansible_user }}/.ssh/authorized_keys"
+  register: common_authorized_keys
+
+- name: Refuser de durcir SSH sans clé autorisée (protection anti-verrouillage)
+  ansible.builtin.assert:
+    that: common_authorized_keys.stat.exists
+    fail_msg: "Aucune clé dans ~{{ ansible_user }}/.ssh/authorized_keys : lancer d'abord playbooks/bootstrap.yml"
+
+- name: Déposer la configuration SSH durcie
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-astech.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s   # fichier testé AVANT d'être mis en place
+  notify: Redémarrer SSH

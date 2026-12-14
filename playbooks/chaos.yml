@@ -1,0 +1,63 @@
+---
+# Test de résilience (≈ supprimer un pod et regarder Kubernetes le recréer).
+# On arrête brutalement nginx dans une instance, puis on vérifie que :
+#   1. Docker relance le conteneur (restart_policy: unless-stopped)
+#   2. le service reste disponible pendant ce temps (les autres instances répondent)
+#
+#   make chaos             make chaos ARGS="-e chaos_instance=astech-dev-2"
+
+- name: Chaos — faire planter une instance
+  hosts: webservers
+  become: true
+  gather_facts: false
+  vars:
+    chaos_instance: "astech-{{ app_env }}-1"
+    chaos_probes: 20
+
+  tasks:
+    - name: Lire le compteur de redémarrages avant le test
+      community.docker.docker_container_info:
+        name: "{{ chaos_instance }}"
+      register: chaos_before
+      failed_when: not chaos_before.exists
+
+    - name: Arrêter nginx dans le conteneur (le processus principal se termine)
+      community.docker.docker_container_exec:
+        container: "{{ chaos_instance }}"
+        command: nginx -s stop
+      changed_when: true
+      failed_when: false     # le conteneur s'arrête pendant l'exec : une erreur de retour est attendue
+
+    - name: Interroger le service pendant l'incident
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ astech_http_port }}/"
+        headers:
+          Host: "{{ app_hostname }}"
+        status_code: [200, 502, 503]
+      register: chaos_probe
+      loop: "{{ range(chaos_probes) | list }}"
+      loop_control:
+        label: "requête {{ item + 1 }}/{{ chaos_probes }}"
+        pause: 0.5
+
+    - name: Attendre que Docker ait relancé le conteneur et qu'il soit healthy
+      community.docker.docker_container_info:
+        name: "{{ chaos_instance }}"
+      register: chaos_after
+      until:
+        - chaos_after.container.RestartCount > chaos_before.container.RestartCount
+        - chaos_after.container.State.Health.Status | default('') == 'healthy'
+      retries: 30
+      delay: 2
+
+    - name: Bilan
+      ansible.builtin.debug:
+        msg:
+          - "Redémarrages de {{ chaos_instance }} : {{ chaos_before.container.RestartCount }} → {{ chaos_after.container.RestartCount }}"
+          - "Requêtes réussies pendant l'incident : {{ chaos_ok }}/{{ chaos_probes }}"
+          - "{{ chaos_verdict }}"
+      vars:
+        chaos_verdict: >-
+          {{ 'Aucune erreur visible pour l’utilisateur.' if chaos_ok | int == chaos_probes | int
+             else 'Erreurs observées : Traefik met quelques secondes à écarter une instance (healthCheck toutes les 5 s).' }}
+        chaos_ok: "{{ chaos_probe.results | selectattr('status', 'equalto', 200) | list | length }}"

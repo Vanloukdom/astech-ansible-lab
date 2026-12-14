@@ -1,0 +1,19 @@
+---
+# Garde-fou humain (≈ sync manuelle d'Argo CD sur la prod).
+# Le module pause ne s'exécute qu'une fois, même avec plusieurs hôtes.
+- name: Demander une confirmation avant de déployer
+  ansible.builtin.pause:
+    prompt: |
+
+      Déploiement de {{ app_image }} sur l'environnement {{ app_env | upper }}
+      Hôtes : {{ ansible_play_hosts | join(', ') }}
+      URL   : http://{{ app_hostname }}
+
+      Taper "oui" pour continuer (toute autre réponse annule)
+  register: app_confirmation
+
+- name: Annuler si la réponse n'est pas "oui"
+  ansible.builtin.assert:
+    that: app_confirmation.user_input | default('') | trim | lower == 'oui'
+    fail_msg: "Déploiement annulé par l'opérateur."
+    success_msg: "Déploiement confirmé."

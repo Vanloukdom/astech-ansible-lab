@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+global:
+  scrape_interval: {{ observability_prometheus_scrape_interval }}
+  evaluation_interval: 30s
+  external_labels:
+    lab: astech
+
+rule_files:
+  - /etc/prometheus/rules/*.yml    # platform.yml + astech-<env>.yml (déposé par le rôle app)
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+# Les conteneurs sont sur le même réseau Docker : on les joint par leur nom (DNS interne Docker).
+scrape_configs:
+{% set targets = {
+     'prometheus':    ('prometheus:9090',    observability_components.prometheus),
+     'alertmanager':  ('alertmanager:9093',  observability_components.alertmanager),
+     'node':          ('node-exporter:9100', observability_components.node_exporter),
+     'cadvisor':      ('cadvisor:8080',      observability_components.cadvisor),
+     'traefik':       ('traefik:8082',       true),
+     'loki':          ('loki:3100',          observability_components.loki),
+     'tempo':         ('tempo:3200',         observability_components.tempo),
+     'alloy':         ('alloy:12345',        observability_components.alloy),
+     'grafana':       ('grafana:3000',       observability_components.grafana),
+   } %}
+{% for job, spec in targets.items() if spec[1] %}
+  - job_name: {{ job }}
+    static_configs:
+      - targets: ["{{ spec[0] }}"]
+        labels:
+          host: {{ inventory_hostname }}
+{% endfor %}

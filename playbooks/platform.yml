@@ -1,0 +1,19 @@
+---
+# Socle : système + Docker sur tous les hôtes, Traefik sur les webservers.
+#   make platform            (ou)   ansible-playbook playbooks/platform.yml
+
+- name: Socle système et Docker
+  hosts: all
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: docker
+      tags: [docker]
+
+- name: Reverse proxy Traefik
+  hosts: webservers
+  become: true
+  roles:
+    - role: traefik
+      tags: [traefik]

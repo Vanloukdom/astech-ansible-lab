@@ -1,0 +1,46 @@
+---
+# Event-Driven Ansible : autoscaling piloté par les alertes (≈ HPA).
+#
+#   Prometheus ──(AstechChargeElevee)──► Alertmanager ──webhook──► ansible-rulebook ──► playbooks/scale.yml
+#
+# Prérequis (sur la machine qui exécute le rulebook, en général le VPS lui-même) :
+#   sudo apt install openjdk-17-jre-headless
+#   pip install ansible-rulebook
+#   ansible-galaxy collection install ansible.eda
+#
+# Lancement (depuis la racine du projet) :
+#   ansible-rulebook -r extensions/eda/rulebooks/autoscale.yml -i inventories/dev/hosts.yml --verbose
+#
+# Côté Alertmanager, définir dans l'inventaire :
+#   observability_alertmanager_eda_webhook_url: http://host.docker.internal:5000/endpoint
+# puis  make monitoring
+
+- name: Autoscaling AS-Tech piloté par Alertmanager
+  hosts: webservers
+  sources:
+    - ansible.eda.alertmanager:
+        host: 0.0.0.0
+        port: 5000
+        data_alerts_path: alerts      # chaque alerte du lot devient un événement distinct
+        data_host_path: ""            # le playbook cible les hôtes de l'inventaire
+
+  rules:
+    - name: Charge élevée → ajouter une instance
+      condition: >-
+        event.alert.labels.alertname == "AstechChargeElevee"
+        and event.alert.status == "firing"
+      action:
+        run_playbook:
+          name: playbooks/scale.yml
+          extra_vars:
+            scale_action: up
+
+    - name: Retour au calme → revenir au minimum
+      condition: >-
+        event.alert.labels.alertname == "AstechChargeElevee"
+        and event.alert.status == "resolved"
+      action:
+        run_playbook:
+          name: playbooks/scale.yml
+          extra_vars:
+            scale_action: down

@@ -1,0 +1,18 @@
+---
+- name: Vérifier la cohérence des paramètres
+  ansible.builtin.assert:
+    that:
+      - app_hostname | length > 0
+      - app_autoscaling.min <= app_autoscaling.max
+      - app_replicas | int >= 1
+    fail_msg: "Paramètres incohérents : app_hostname vide ou min > max ou app_replicas < 1"
+    quiet: true
+
+- name: Prévenir d'une coupure possible avec une seule instance
+  ansible.builtin.debug:
+    msg: >-
+      Une seule instance : pendant son remplacement, Traefik n'a aucun serveur sain
+      (≈ PodDisruptionBudget impossible à respecter). Prévoir au moins 2 instances.
+  when:
+    - not app_autoscaling.enabled
+    - app_replicas | int == 1

@@ -1,0 +1,51 @@
+---
+# Contrat d'entrée du rôle : vérifié automatiquement avant la première tâche.
+# Équivalent du values.schema.json d'un chart Helm.
+argument_specs:
+  main:
+    short_description: Déploiement de l'application AS-Tech
+    options:
+      app_env:
+        type: str
+        required: true
+        choices: [dev, staging, prod]
+        description: Nom de l'environnement.
+      app_version:
+        type: str
+        required: true
+        description: Tag de l'image à déployer.
+      app_image_source:
+        type: str
+        choices: [build, pull]
+        description: Construire l'image sur le serveur ou la télécharger.
+      app_replicas:
+        type: int
+        description: Nombre d'instances quand l'autoscaling est désactivé.
+      app_autoscaling:
+        type: dict
+        description: Bornes de l'autoscaling.
+        options:
+          enabled:
+            type: bool
+            required: true
+          min:
+            type: int
+            required: true
+          max:
+            type: int
+            required: true
+          cpu_threshold:
+            type: float
+      app_hostname:
+        type: str
+        required: true
+        description: Nom d'hôte servi par Traefik.
+      app_resources:
+        type: dict
+        description: Limites CPU / mémoire du conteneur.
+      app_scale_step:
+        type: int
+        description: Variation demandée du nombre d'instances (scale.yml).
+      app_deploy_confirm:
+        type: bool
+        description: Demander une confirmation avant de déployer.

@@ -1,0 +1,67 @@
+---
+observability_dir: "{{ astech_base_dir }}/observability"
+
+# Images épinglées : on ne déploie jamais "latest" (reproductibilité).
+observability_images:
+  prometheus: prom/prometheus:v3.2.1
+  alertmanager: prom/alertmanager:v0.28.1
+  grafana: grafana/grafana:11.5.2
+  loki: grafana/loki:3.4.2
+  tempo: grafana/tempo:2.7.1
+  alloy: grafana/alloy:v1.7.1
+  node_exporter: prom/node-exporter:v1.9.0
+  cadvisor: gcr.io/cadvisor/cadvisor:v0.49.1
+
+# Activer / désactiver chaque brique
+observability_components:
+  prometheus: true
+  alertmanager: true
+  grafana: true
+  loki: true
+  tempo: true
+  alloy: true
+  node_exporter: true
+  cadvisor: true
+
+# Ports publiés sur 127.0.0.1 uniquement (accès par tunnel SSH ou via Traefik)
+observability_ports:
+  prometheus: 9090
+  alertmanager: 9093
+  grafana: 3000
+  loki: 3100
+  tempo: 3200
+  alloy: 12345
+
+# UID/GID des processus dans chaque image : les dossiers de données doivent
+# leur appartenir, sinon "permission denied" au démarrage.
+observability_uids:
+  prometheus: 65534    # nobody
+  alertmanager: 65534
+  grafana: 472
+  loki: 10001
+  tempo: 10001
+
+observability_prometheus_retention: 7d
+observability_prometheus_scrape_interval: 30s
+observability_loki_retention: 168h       # 7 jours
+observability_tempo_retention: 24h
+
+# Grafana exposé par Traefik : http://grafana.<ip>.nip.io
+observability_grafana_hostname: "grafana.{{ astech_base_domain }}"
+observability_grafana_admin_user: admin
+observability_grafana_admin_password: "{{ vault_grafana_admin_password }}"
+
+# Alertmanager : e-mail facultatif (laisser vide pour désactiver)
+observability_alertmanager_email_to: ""
+observability_alertmanager_smtp_host: ""        # ex. smtp.gmail.com:587
+observability_alertmanager_smtp_from: ""
+observability_alertmanager_smtp_username: ""
+observability_alertmanager_smtp_password: "{{ vault_alertmanager_smtp_password | default('') }}"
+
+# Alertmanager → Event-Driven Ansible (autoscaling) : laisser vide pour désactiver
+# ex. http://host.docker.internal:5000/endpoint
+observability_alertmanager_eda_webhook_url: ""
+
+observability_network: "{{ astech_network_monitoring | default('astech-monitoring') }}"
+observability_web_network: "{{ astech_network_web | default('astech-web') }}"
+observability_traefik_dynamic_dir: "{{ astech_base_dir }}/traefik/dynamic"

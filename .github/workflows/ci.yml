@@ -1,0 +1,106 @@
+name: CI Ansible
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint et syntaxe
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les outils
+        run: pip install "ansible-core>=2.17,<2.19" ansible-lint yamllint
+
+      - name: Installer les collections
+        run: ansible-galaxy collection install -r requirements.yml
+
+      # Mot de passe factice : ansible.cfg pointe vers .vault_pass ; les vrais secrets ne sont pas nécessaires au lint
+      - name: Mot de passe Vault factice
+        run: echo "ci-lint-only" > .vault_pass
+
+      - name: yamllint
+        run: yamllint .
+
+      - name: ansible-lint
+        run: ansible-lint
+
+      - name: Vérification de syntaxe (dev et prod)
+        run: |
+          for env in dev prod; do
+            for p in playbooks/*.yml; do
+              ansible-playbook -i inventories/$env/hosts.yml --syntax-check "$p"
+            done
+          done
+
+  molecule:
+    name: Test du rôle common (Molecule)
+    runs-on: ubuntu-24.04
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer Molecule
+        run: pip install "ansible-core>=2.17,<2.19" molecule "molecule-plugins[docker]" docker
+
+      - name: Installer les collections
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Mot de passe Vault factice
+        run: echo "ci-lint-only" > .vault_pass
+
+      - name: molecule test
+        working-directory: roles/common
+        run: molecule test
+        env:
+          ANSIBLE_ROLES_PATH: ${{ github.workspace }}/roles
+          PY_COLORS: "1"
+          ANSIBLE_FORCE_COLOR: "1"
+
+  # Déploiement en dev à chaque push sur main (≈ sync automatique Argo CD).
+  # Secrets GitHub nécessaires : SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS, VAULT_PASSWORD
+  # Désactivé tant que la variable de dépôt DEPLOY_ENABLED ne vaut pas "true".
+  deploy-dev:
+    name: Déploiement dev
+    runs-on: ubuntu-24.04
+    needs: [lint, molecule]
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer Ansible
+        run: |
+          pip install "ansible-core>=2.17,<2.19"
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Préparer SSH et Vault
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          echo "${{ secrets.VAULT_PASSWORD }}" > .vault_pass && chmod 600 .vault_pass
+
+      - name: Déployer
+        run: >
+          ansible-playbook -i inventories/dev/hosts.yml playbooks/deploy.yml
+          --vault-password-file .vault_pass
+
+      - name: Nettoyer
+        if: always()
+        run: rm -f .vault_pass ~/.ssh/id_ed25519

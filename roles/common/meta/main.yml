@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  role_name: common
+  namespace: astech
+  author: Van Sorel LOUKDOM
+  description: Socle système (paquets, fuseau horaire, sysctl, journald, pare-feu, SSH)
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble   # 24.04
+        - jammy   # 22.04
+  galaxy_tags:
+    - system
+    - hardening
+
+dependencies: []

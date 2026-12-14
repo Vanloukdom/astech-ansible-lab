@@ -1,0 +1,26 @@
+---
+- name: Installer les paquets de base
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"   # une liste en un seul appel : bien plus rapide qu'une boucle
+    state: present
+    update_cache: true
+    cache_valid_time: 3600          # pas de "apt update" si le cache a moins d'une heure
+
+- name: Mettre à jour tout le système (tâche asynchrone)
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+  async: 1800      # durée maximale autorisée (s)
+  poll: 15         # Ansible vérifie l'avancement toutes les 15 s (la connexion SSH ne reste pas bloquée)
+  when: common_upgrade_packages | bool
+  notify: Signaler un redémarrage nécessaire
+
+- name: Activer les mises à jour de sécurité automatiques
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"

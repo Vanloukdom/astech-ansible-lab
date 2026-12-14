@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# Middlewares réutilisables, référencés par les routes sous la forme <nom>@file
+http:
+  middlewares:
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: strict-origin-when-cross-origin
+    compress:
+      compress: {}

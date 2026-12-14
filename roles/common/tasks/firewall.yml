@@ -1,0 +1,21 @@
+---
+# Ordre IMPORTANT : autoriser SSH AVANT d'activer le pare-feu,
+# sinon Ansible coupe la branche sur laquelle il est assis.
+
+- name: Installer UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Autoriser les ports TCP nécessaires
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+  loop: "{{ common_firewall_allowed_tcp_ports }}"
+
+- name: Refuser par défaut le trafic entrant et activer UFW
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

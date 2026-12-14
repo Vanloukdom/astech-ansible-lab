@@ -1,0 +1,13 @@
+---
+# Handler délégué : il s'exécute sur l'hôte qui porte Prometheus.
+# Si Prometheus n'est pas encore déployé, les règles seront lues à son démarrage :
+# l'échec du rechargement n'est donc pas bloquant (failed_when: false).
+- name: Recharger Prometheus (règles app)
+  ansible.builtin.uri:
+    url: "{{ app_prometheus_url }}/-/reload"
+    method: POST
+    status_code: 200
+  delegate_to: "{{ app_monitoring_host }}"
+  run_once: true
+  register: app_prometheus_reload
+  failed_when: false

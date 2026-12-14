@@ -1,0 +1,27 @@
+---
+- name: Générer la configuration de Tempo
+  ansible.builtin.template:
+    src: tempo.yml.j2
+    dest: "{{ observability_dir }}/tempo/tempo.yml"
+    mode: "0644"
+  notify: Redémarrer Tempo
+
+- name: Lancer Tempo (stockage local des traces)
+  community.docker.docker_container:
+    name: tempo
+    image: "{{ observability_images.tempo }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    user: "{{ observability_uids.tempo }}"
+    networks:
+      - name: "{{ observability_network }}"
+    published_ports:
+      - "127.0.0.1:{{ observability_ports.tempo }}:3200"
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    volumes:
+      - "{{ observability_dir }}/tempo:/etc/tempo:ro"
+      - "{{ observability_dir }}/data/tempo:/var/tempo"
+    labels:
+      astech.app: tempo
+      astech.managed-by: ansible

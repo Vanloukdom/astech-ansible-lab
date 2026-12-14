@@ -1,0 +1,39 @@
+# {{ ansible_managed }}
+# Règles d'alerte de la PLATEFORME (hôte et stack).
+# Les règles de l'application sont déposées par le rôle app (astech-<env>.yml).
+#
+# Les expressions {{ '{{' }} $value {{ '}}' }} appartiennent à Prometheus, pas à Jinja2 :
+# elles sont protégées par un bloc raw (équivalent du {{ '{{`' }} ... {{ '`}}' }} de Helm).
+{% raw %}
+groups:
+  - name: platform.rules
+    rules:
+      - alert: CibleInjoignable
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cible {{ $labels.job }} injoignable"
+          description: "Prometheus n'arrive plus à collecter {{ $labels.instance }} depuis 2 minutes."
+
+      - alert: DisqueBientotPlein
+        expr: |
+          node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"} < 0.10
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Moins de 10 % d'espace disque libre"
+          description: "Il reste {{ $value | humanizePercentage }} d'espace libre sur /."
+
+      - alert: MemoireHoteSaturee
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mémoire disponible < 10 %"
+          description: "Mémoire disponible : {{ $value | humanizePercentage }}."
+{% endraw %}

@@ -1,0 +1,92 @@
+---
+# --- 1. Détection de l'existant -------------------------------------------
+# Le VPS peut déjà avoir Docker (kind l'utilise). Si c'est le paquet Ubuntu
+# "docker.io", on ne remplace rien : on l'utilise tel quel.
+
+- name: Recenser les paquets installés
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Détecter un Docker installé hors dépôt officiel
+  ansible.builtin.set_fact:
+    docker_install_skip: "{{ 'docker.io' in ansible_facts.packages }}"
+
+- name: Prévenir que l'installation est sautée
+  ansible.builtin.debug:
+    msg: "Paquet docker.io déjà présent : installation de docker-ce ignorée, Docker existant conservé."
+  when: docker_install_skip
+
+# --- 2. Installation depuis le dépôt officiel Docker -----------------------
+- name: Installer Docker Engine depuis le dépôt officiel
+  when: not docker_install_skip
+  block:
+    - name: Créer le dossier des clés APT
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Télécharger la clé GPG de Docker
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Déclarer le dépôt APT Docker (format deb822)
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: [deb]
+        uris: https://download.docker.com/linux/ubuntu
+        suites: ["{{ ansible_facts['distribution_release'] }}"]
+        components: [stable]
+        architectures: ["{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"]
+        signed_by: /etc/apt/keyrings/docker.asc
+
+    - name: Installer les paquets Docker
+      ansible.builtin.apt:
+        name: "{{ docker_packages }}"
+        state: present
+        update_cache: true
+
+# --- 3. Configuration -----------------------------------------------------
+- name: Créer /etc/docker
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+- name: Configurer le démon Docker
+  ansible.builtin.copy:
+    content: "{{ docker_daemon_options | to_nice_json }}\n"   # dict YAML → JSON
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true          # garde une copie horodatée de l'ancien fichier
+  notify: Redémarrer Docker
+
+- name: Démarrer Docker au boot
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Ajouter les utilisateurs au groupe docker
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true          # sans append, l'utilisateur perdrait ses autres groupes !
+  loop: "{{ docker_users }}"
+
+# Les handlers s'exécutent normalement en fin de play. Ici on les force
+# MAINTENANT : les rôles suivants ont besoin d'un Docker déjà reconfiguré.
+- name: Appliquer les handlers en attente
+  ansible.builtin.meta: flush_handlers
+
+# --- 4. Réseaux -----------------------------------------------------------
+- name: Créer les réseaux Docker du projet
+  community.docker.docker_network:
+    name: "{{ item }}"
+    driver: bridge
+    state: present
+  loop: "{{ docker_networks }}"

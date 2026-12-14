@@ -1,0 +1,29 @@
+---
+# Rolling update : les instances sont traitées UNE PAR UNE.
+# Traefik ne reçoit que les instances listées dans app_live_instances.
+
+- name: Mémoriser l'image actuelle (pour un éventuel rollback)
+  community.docker.docker_container_info:
+    name: "{{ app_existing_instances | first }}"
+  register: app_current_info
+  when: app_existing_instances | length > 0
+
+- name: Initialiser l'état du rolling update
+  ansible.builtin.set_fact:
+    app_previous_image: "{{ app_current_info.container.Config.Image | default('') if app_existing_instances | length > 0 else '' }}"
+    app_live_instances: "{{ app_existing_instances | intersect(app_desired_instances) }}"
+
+- name: Mettre à jour chaque instance
+  ansible.builtin.include_tasks: instance.yml   # include = dynamique : nécessaire dans une boucle
+  loop: "{{ app_desired_instances }}"
+  loop_control:
+    loop_var: app_instance                       # évite le conflit avec "item" dans instance.yml
+    label: "{{ app_instance }}"
+
+- name: Publier la configuration finale du load balancer
+  ansible.builtin.template:
+    src: traefik-dynamic.yml.j2
+    dest: "{{ app_traefik_dynamic_dir }}/{{ app_container_prefix }}.yml"
+    mode: "0644"
+  vars:
+    app_traefik_servers: "{{ app_desired_instances }}"

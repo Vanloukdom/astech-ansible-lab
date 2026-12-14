@@ -1,0 +1,114 @@
+---
+# Mise à jour d'UNE instance (variable de boucle : app_instance).
+#
+# 1. Simulation (check_mode) : le conteneur doit-il changer ?
+# 2. Si oui : retrait du load balancer → attente → recréation → attente "healthy" → remise en service
+# 3. En cas d'échec : rollback de l'instance sur l'image précédente, puis arrêt du déploiement.
+
+- name: "Simuler la mise à jour | {{ app_instance }}"
+  community.docker.docker_container: &app_container   # ancre YAML : paramètres réutilisés plus bas
+    name: "{{ app_instance }}"
+    image: "{{ app_rollback_image | default(app_image) }}"   # rollback : voir le bloc rescue
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ app_network }}"
+    cpus: "{{ app_resources.cpus }}"
+    memory: "{{ app_resources.memory }}"
+    memory_reservation: "{{ app_resources.memory_reservation }}"
+    env:
+      APP_ENV: "{{ app_env }}"
+      APP_VERSION: "{{ app_version }}"
+    labels:
+      astech.app: "{{ app_name }}"
+      astech.env: "{{ app_env }}"
+      astech.version: "{{ app_version }}"
+      astech.managed-by: ansible
+    volumes:
+      - "{{ app_meta_dir }}:/usr/share/nginx/html/meta:ro"
+    # ≈ readinessProbe + livenessProbe
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 5s
+  check_mode: true          # ne change rien : dit seulement si un changement serait fait
+  register: app_instance_plan
+
+# noqa no-handler : un handler ne peut pas contenir de bloc rescue ni s'exécuter dans la boucle
+- name: "Remplacer l'instance | {{ app_instance }}"  # noqa: no-handler
+  when: app_instance_plan.changed
+  block:
+    - name: "Retirer l'instance du load balancer | {{ app_instance }}"
+      ansible.builtin.template:
+        src: traefik-dynamic.yml.j2
+        dest: "{{ app_traefik_dynamic_dir }}/{{ app_container_prefix }}.yml"
+        mode: "0644"
+      vars:
+        app_traefik_servers: "{{ app_live_instances | difference([app_instance]) }}"
+
+    - name: "Laisser Traefik terminer les requêtes en cours | {{ app_instance }}"
+      ansible.builtin.wait_for:
+        timeout: "{{ app_drain_seconds }}"
+      when: app_instance in app_live_instances
+
+    - name: "Créer ou recréer le conteneur | {{ app_instance }}"
+      community.docker.docker_container:
+        <<: *app_container     # fusion YAML : mêmes paramètres que la simulation
+
+    - name: "Attendre l'état healthy | {{ app_instance }}"
+      community.docker.docker_container_info:
+        name: "{{ app_instance }}"
+      register: app_instance_info
+      until: app_instance_info.container.State.Health.Status | default('') == 'healthy'
+      retries: "{{ app_health_retries }}"
+      delay: "{{ app_health_delay }}"
+      when: not ansible_check_mode
+
+    - name: "Remettre l'instance dans le load balancer | {{ app_instance }}"
+      ansible.builtin.set_fact:
+        app_live_instances: "{{ app_live_instances | union([app_instance]) }}"
+
+    - name: "Publier la configuration du load balancer | {{ app_instance }}"
+      ansible.builtin.template:
+        src: traefik-dynamic.yml.j2
+        dest: "{{ app_traefik_dynamic_dir }}/{{ app_container_prefix }}.yml"
+        mode: "0644"
+      vars:
+        app_traefik_servers: "{{ app_live_instances }}"
+
+  rescue:
+    - name: "Échec : rollback sur l'image précédente | {{ app_instance }}"
+      community.docker.docker_container:
+        <<: *app_container
+      vars:
+        app_rollback_image: "{{ app_previous_image }}"
+      when: app_previous_image | length > 0
+
+    - name: "Attendre l'état healthy après rollback | {{ app_instance }}"
+      community.docker.docker_container_info:
+        name: "{{ app_instance }}"
+      register: app_rollback_info
+      until: app_rollback_info.container.State.Health.Status | default('') == 'healthy'
+      retries: "{{ app_health_retries }}"
+      delay: "{{ app_health_delay }}"
+      when: app_previous_image | length > 0
+
+    - name: "Remettre l'instance restaurée dans le load balancer | {{ app_instance }}"
+      ansible.builtin.template:
+        src: traefik-dynamic.yml.j2
+        dest: "{{ app_traefik_dynamic_dir }}/{{ app_container_prefix }}.yml"
+        mode: "0644"
+      vars:
+        app_traefik_servers: "{{ app_live_instances | union([app_instance] if app_previous_image | length > 0 else []) }}"
+
+    - name: "Arrêter le déploiement | {{ app_instance }}"
+      ansible.builtin.fail:
+        msg: >-
+          {{ app_image }} n'est pas devenue healthy sur {{ app_instance }}.
+          {{ 'Instance restaurée sur ' ~ app_previous_image ~ '.'
+             if app_previous_image | length > 0
+             else 'Aucune image précédente : instance laissée en échec.' }}
+          Les instances suivantes n'ont pas été touchées. Diagnostic : docker logs {{ app_instance }}

@@ -1,0 +1,24 @@
+---
+# Prometheus peut tourner sur une autre machine que l'application :
+# delegate_to exécute ces tâches SUR l'hôte de monitoring, avec les variables
+# de l'hôte courant (app_env, app_replicas...).
+
+- name: Créer le dossier des règles sur l'hôte de monitoring
+  ansible.builtin.file:
+    path: "{{ app_prometheus_rules_dir }}"
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ app_monitoring_host }}"
+  run_once: true
+
+- name: Déposer les règles d'alerte de l'environnement
+  ansible.builtin.template:
+    src: prometheus-rules.yml.j2
+    dest: "{{ app_prometheus_rules_dir }}/{{ app_container_prefix }}.yml"
+    mode: "0644"
+    validate: >-
+      docker run --rm --user 0 -v %s:/tmp/rules.yml:ro --entrypoint promtool
+      {{ app_promtool_image }} check rules /tmp/rules.yml
+  delegate_to: "{{ app_monitoring_host }}"
+  run_once: true
+  notify: Recharger Prometheus (règles app)

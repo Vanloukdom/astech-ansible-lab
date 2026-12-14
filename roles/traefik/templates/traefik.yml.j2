@@ -1,0 +1,52 @@
+# {{ ansible_managed }}
+# Configuration STATIQUE de Traefik (lue au démarrage uniquement).
+
+entryPoints:
+  web:
+    address: ":80"
+  metrics:
+    address: ":8082"         # métriques Prometheus, non publiées sur l'hôte
+
+# Routes et services : fichiers YAML du dossier dynamic/, surveillés en continu.
+# Ansible y dépose un fichier par environnement (astech-dev.yml, astech-prod.yml...).
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+api:
+  dashboard: true
+  insecure: true             # port 8080 publié uniquement sur 127.0.0.1
+
+ping: {}
+
+log:
+  level: {{ traefik_log_level }}
+
+{% if traefik_access_log %}
+accessLog:
+  format: json               # parsable dans Loki avec | json
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
+{% endif %}
+
+metrics:
+  prometheus:
+    entryPoint: metrics
+    addEntryPointsLabels: true
+    addRoutersLabels: true
+    addServicesLabels: true
+    buckets: [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5]
+
+{% if traefik_tracing_enabled %}
+tracing:
+  serviceName: traefik
+  sampleRate: 1.0
+  otlp:
+    grpc:
+      endpoint: {{ traefik_tracing_endpoint }}
+      insecure: true
+{% endif %}

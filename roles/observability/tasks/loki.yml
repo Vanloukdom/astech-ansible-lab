@@ -1,0 +1,27 @@
+---
+- name: Générer la configuration de Loki
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: "{{ observability_dir }}/loki/loki.yml"
+    mode: "0644"
+  notify: Redémarrer Loki
+
+- name: Lancer Loki (mode monolithique, stockage disque)
+  community.docker.docker_container:
+    name: loki
+    image: "{{ observability_images.loki }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    user: "{{ observability_uids.loki }}"
+    networks:
+      - name: "{{ observability_network }}"
+    published_ports:
+      - "127.0.0.1:{{ observability_ports.loki }}:3100"
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - "{{ observability_dir }}/loki:/etc/loki:ro"
+      - "{{ observability_dir }}/data/loki:/loki"
+    labels:
+      astech.app: loki
+      astech.managed-by: ansible

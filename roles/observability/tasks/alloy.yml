@@ -1,0 +1,31 @@
+---
+- name: Générer la configuration d'Alloy
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: "{{ observability_dir }}/alloy/config.alloy"
+    mode: "0644"
+  notify: Redémarrer Alloy
+
+- name: Lancer Alloy (logs Docker → Loki, traces OTLP → Tempo)
+  community.docker.docker_container:
+    name: alloy
+    image: "{{ observability_images.alloy }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    user: "0"        # lecture du socket Docker (voir docs : risque et alternatives)
+    networks:
+      - name: "{{ observability_network }}"
+    published_ports:
+      - "127.0.0.1:{{ observability_ports.alloy }}:12345"
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - "{{ observability_dir }}/alloy:/etc/alloy:ro"
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      astech.app: alloy
+      astech.managed-by: ansible

@@ -1,0 +1,12 @@
+---
+apiVersion: 1
+
+providers:
+  - name: astech
+    folder: AS-Tech
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

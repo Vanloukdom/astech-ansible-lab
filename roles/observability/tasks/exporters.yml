@@ -1,0 +1,50 @@
+---
+- name: Lancer node-exporter (métriques de l'hôte)
+  community.docker.docker_container:
+    name: node-exporter
+    image: "{{ observability_images.node_exporter }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ observability_network }}"
+    pid_mode: host
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /:/host:ro,rslave
+    labels:
+      astech.app: node-exporter
+      astech.managed-by: ansible
+  when: observability_components.node_exporter
+
+- name: Lancer cAdvisor (métriques des conteneurs ≈ kubelet/cAdvisor dans Kubernetes)
+  community.docker.docker_container:
+    name: cadvisor
+    image: "{{ observability_images.cadvisor }}"
+    pull: missing
+    state: started
+    restart_policy: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    networks:
+      - name: "{{ observability_network }}"
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      # Cardinalité maîtrisée : seuls ces labels Docker deviennent des labels Prometheus
+      # (container_label_astech_app, container_label_astech_env)
+      - --store_container_labels=false
+      - --whitelisted_container_labels=astech.app,astech.env
+      - --disable_metrics=percpu,sched,tcp,udp,disk,diskIO,hugetlb,referenced_memory,cpu_topology,resctrl
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    labels:
+      astech.app: cadvisor
+      astech.managed-by: ansible
+  when: observability_components.cadvisor

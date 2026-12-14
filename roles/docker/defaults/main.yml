@@ -1,0 +1,24 @@
+---
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Utilisateurs ajoutés au groupe docker (docker sans sudo)
+docker_users:
+  - "{{ ansible_user | default('deploy') }}"
+
+# /etc/docker/daemon.json
+docker_daemon_options:
+  log-driver: json-file
+  log-opts:
+    max-size: "10m"        # rotation des logs : sans ça, le disque se remplit
+    max-file: "3"
+  live-restore: true       # les conteneurs survivent au redémarrage du démon
+
+# Réseaux Docker à créer
+docker_networks:
+  - "{{ astech_network_web | default('astech-web') }}"
+  - "{{ astech_network_monitoring | default('astech-monitoring') }}"

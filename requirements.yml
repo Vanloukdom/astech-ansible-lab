@@ -1,0 +1,13 @@
+---
+# Dépendances Ansible Galaxy du projet.
+# Installation :  ansible-galaxy install -r requirements.yml
+# (les collections vont dans ./collections grâce à collections_path dans ansible.cfg)
+collections:
+  - name: community.docker      # docker_container, docker_image, docker_network...
+    version: ">=4.0.0,<5.0.0"
+  - name: community.general     # ufw, timezone, filtres supplémentaires
+    version: ">=10.0.0,<12.0.0"
+  - name: ansible.posix         # authorized_key, sysctl, callbacks profile_tasks/timer
+    version: ">=1.6.0,<3.0.0"
+  - name: ansible.eda           # optionnel : Event-Driven Ansible (autoscaling)
+    version: ">=2.0.0"

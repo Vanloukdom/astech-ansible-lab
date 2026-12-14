@@ -1,0 +1,28 @@
+# {{ ansible_managed }}
+# Route et load balancer de l'environnement {{ app_env }} (≈ Ingress + Service Kubernetes).
+# Fichier réécrit par Ansible à chaque étape du rolling update ; Traefik le recharge à chaud.
+http:
+  routers:
+    {{ app_container_prefix }}:
+      rule: "Host(`{{ app_hostname }}`)"
+      entryPoints: [web]
+      service: {{ app_container_prefix }}
+      middlewares:
+        - security-headers@file
+        - compress@file
+
+  services:
+    {{ app_container_prefix }}:
+      loadBalancer:
+        healthCheck:              # Traefik écarte une instance qui ne répond plus
+          path: /healthz
+          interval: 5s
+          timeout: 2s
+{% if app_traefik_servers | length > 0 %}
+        servers:
+{% for server in app_traefik_servers | sort %}
+          - url: "http://{{ server }}:80"
+{% endfor %}
+{% else %}
+        servers: []               # aucune instance disponible → Traefik répond 503
+{% endif %}

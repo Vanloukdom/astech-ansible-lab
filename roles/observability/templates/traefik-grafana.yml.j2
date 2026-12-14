@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+http:
+  routers:
+    grafana:
+      rule: "Host(`{{ observability_grafana_hostname }}`)"
+      entryPoints: [web]
+      service: grafana
+      middlewares: [security-headers@file]
+  services:
+    grafana:
+      loadBalancer:
+        servers:
+          - url: "http://grafana:3000"

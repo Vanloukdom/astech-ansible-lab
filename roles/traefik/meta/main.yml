@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  role_name: traefik
+  namespace: astech
+  author: Van Sorel LOUKDOM
+  description: Reverse proxy Traefik v3 en conteneur, routes déclarées par fichiers (file provider)
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble, jammy]
+
+# Dépendance de rôle : "docker" est joué automatiquement avant "traefik"
+# (une seule fois, même si plusieurs rôles en dépendent).
+dependencies:
+  - role: docker

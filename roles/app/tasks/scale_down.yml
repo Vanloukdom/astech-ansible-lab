@@ -1,0 +1,14 @@
+---
+# Les instances en trop ont déjà été retirées de Traefik (configuration finale
+# publiée par rolling.yml) : on attend la fin des requêtes puis on les supprime.
+
+- name: Laisser Traefik terminer les requêtes en cours
+  ansible.builtin.wait_for:
+    timeout: "{{ app_drain_seconds }}"
+  when: app_extra_instances | length > 0
+
+- name: Supprimer les instances en trop
+  community.docker.docker_container:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ app_extra_instances }}"

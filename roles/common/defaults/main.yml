@@ -1,0 +1,46 @@
+---
+# defaults/ : priorité la plus BASSE → valeurs faites pour être surchargées
+# (inventaire, group_vars, -e ...).
+
+common_packages:
+  - acl                 # nécessaire à become_user vers un utilisateur non privilégié
+  - ca-certificates
+  - curl
+  - git
+  - gnupg
+  - htop
+  - jq
+  - python3-docker      # SDK Docker Python (utile à certains modules community.docker)
+  - python3-requests    # requis par les modules community.docker
+  - rsync
+  - unattended-upgrades # mises à jour de sécurité automatiques
+  - unzip
+  - vim
+
+# Mise à jour complète du système (longue → exécutée en asynchrone)
+common_upgrade_packages: false
+
+common_timezone: "{{ astech_timezone | default('Europe/Paris') }}"
+
+common_journald_max_use: 500M
+
+common_sysctl:
+  vm.swappiness: 10
+  fs.inotify.max_user_watches: 524288     # Traefik/Alloy surveillent des fichiers
+  net.core.somaxconn: 1024
+
+# Pare-feu UFW. Désactivé par défaut : sur un VPS qui héberge aussi k3s/kind,
+# un "deny incoming" peut casser des services existants. À activer sur un VPS dédié.
+# Rappel : Docker contourne UFW pour les ports publiés → les ports internes
+# sont publiés sur 127.0.0.1 uniquement dans ce projet.
+common_firewall_enabled: false
+common_firewall_allowed_tcp_ports:
+  - "{{ common_ssh_port }}"
+  - "{{ astech_http_port | default(80) }}"
+
+# Durcissement SSH. Désactivé par défaut : vérifier d'abord que la connexion
+# par clé fonctionne avec l'utilisateur deploy, sinon risque de perdre l'accès.
+common_ssh_hardening_enabled: false
+common_ssh_port: 22
+common_ssh_allow_users:
+  - "{{ ansible_user | default('deploy') }}"

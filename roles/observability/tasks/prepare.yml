@@ -1,0 +1,41 @@
+---
+- name: Vérifier que le mot de passe Grafana a été défini dans Vault
+  ansible.builtin.assert:
+    that:
+      - vault_grafana_admin_password is defined
+      - vault_grafana_admin_password | length >= 12
+      - vault_grafana_admin_password is not search('change-moi')
+    fail_msg: >-
+      vault_grafana_admin_password absent, trop court ou non modifié.
+      Créer inventories/<env>/group_vars/all/vault.yml à partir de vault.yml.example
+      puis le chiffrer avec ansible-vault (voir README, étape 5).
+    quiet: true
+
+- name: Créer les dossiers de configuration
+  ansible.builtin.file:
+    path: "{{ observability_dir }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - prometheus
+    - prometheus/rules
+    - alertmanager
+    - loki
+    - tempo
+    - alloy
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+    - grafana/dashboards
+
+- name: Créer les dossiers de données (propriétaire = utilisateur du conteneur)
+  ansible.builtin.file:
+    path: "{{ observability_dir }}/data/{{ item.key }}"
+    state: directory
+    owner: "{{ item.value }}"
+    group: "{{ item.value }}"
+    mode: "0750"
+  loop: "{{ observability_uids | dict2items }}"
+  loop_control:
+    label: "data/{{ item.key }} (uid {{ item.value }})"

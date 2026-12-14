@@ -1,0 +1,16 @@
+---
+# Playbook principal : tout l'environnement, dans l'ordre.
+#   make site                 → dev
+#   make site ENV=prod        → prod
+#   make check                → simulation (--check --diff), rien n'est modifié
+#
+# import_playbook est statique : les tags et --list-tasks voient tout le contenu.
+
+- name: Plateforme
+  ansible.builtin.import_playbook: platform.yml
+
+- name: Observabilité
+  ansible.builtin.import_playbook: monitoring.yml
+
+- name: Application
+  ansible.builtin.import_playbook: deploy.yml

@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: observability
+  namespace: astech
+  author: Van Sorel LOUKDOM
+  description: Prometheus, Alertmanager, Grafana, Loki, Tempo, Alloy, node-exporter et cAdvisor en conteneurs
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble, jammy]
+
+dependencies:
+  - role: docker
